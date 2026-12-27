@@ -1,0 +1,9 @@
+package-as: Keyline
+
+move-folders:
+  Keyline/Keyline: Keyline
+
+ignore:
+  - README.md
+  - LICENSE
+  - .github

@@ -68,10 +68,11 @@ local shaped, clips, hosts, fresh = setmetatable({}, { __mode = "k" }), {}, {}, 
 local own, lines, round = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })          -- (round[bar] = the lines round it)
 local MOST, BIG = 30, { 12, 14, 16, 18, 20, 22, 26, 30 }          -- (the roundest corner there is a line for, and the ones past 12)
 local extra = setmetatable({}, { __mode = "k" })          -- (a second and third line further out)
+local fixed = setmetatable({}, { __mode = "k" })          -- (a drawing with a roundness of its own, 0 to 12)
 function U.Roundness() local r = tonumber(A.hub.round) or A.db and tonumber(A.db.round) or 5; return A.Clamp(math.floor(r + 0.5), 0, 12) end
 local function plainSize(o) local w, h = o:GetSize(); return A.Plain(w, 0) or 0, A.Plain(h, 0) or 0 end
 local function shape(t)
-  local w, h = plainSize(t); local r, m = U.Roundness(), math.min(w, h)
+  local w, h = plainSize(t); local r, m = fixed[t] or U.Roundness(), math.min(w, h)
   if m > 0 then r = math.min(r, math.max(0, math.floor(m / 2) - 1)) end          -- (never rounder than it is tall)
   local s = shaped[t]; local big
   local l = lines[t]; if l and own[l] then local a, b = plainSize(l); r = own[l] == 0 and 0 or math.min(MOST, math.floor(own[l] * math.min(a, b) / 16 + 1.5)); r = r + (extra[t] or 0); if r > 12 then for _, q in ipairs(BIG) do if math.abs(q - r) < math.abs((big or 99) - r) then big = q end end r, big = big, nil end end
@@ -90,6 +91,7 @@ local function clip(c)
   if c.k == k and c.m == m and c.tall == tall then return end
   c.k, c.m, c.tall = k, m, tall
   if k == 0 then if c.on then c.on = nil; c.t:RemoveMaskTexture(c.a); c.t:RemoveMaskTexture(c.b) end return end
+  if not c.on and c.t.GetNumMaskTextures and (A.Plain(c.t:GetNumMaskTextures()) or 0) > 1 then return end          -- (a picture takes three shapes at most and ours are two: one the game already shaped twice, as its gamepad bag buttons, keeps the game's corners)
   if not c.a then local p = c.t:GetParent(); c.a, c.b = p:CreateMaskTexture(), p:CreateMaskTexture() end
   c.a:SetTexture(M .. (tall and "cT" or "cL") .. k, "CLAMPTOWHITE", "CLAMPTOWHITE"); c.b:SetTexture(M .. (tall and "cB" or "cR") .. k, "CLAMPTOWHITE", "CLAMPTOWHITE")
   c.a:ClearAllPoints(); c.b:ClearAllPoints(); c.a:SetPoint("TOPLEFT", c.host); c.b:SetPoint("BOTTOMRIGHT", c.host)
@@ -102,6 +104,7 @@ U.onRound = {}
 A:Listen("SETTING", function(p) if p == "round" then soon() end end)
 for _, m in ipairs({ "PROFILE", "LOOK", "REFRESHED" }) do A:Listen(m, soon) end
 function U.Shape(t, kind) shaped[t] = kind; if kind then shape(t); soon() end return t end
+function U.RoundOf(t, r) if fixed[t] ~= r then fixed[t] = r; if shaped[t] then shape(t) end end end
 function U.Clip(t, host, size)
   host = host or t
   local c = clips[t]
@@ -430,7 +433,7 @@ function U.Bar(parent, key, alpha)
 end
 -- a thin dark line round something on the game world
 -- ---------------------------------------------------------------- what a bar can look like: textures of ours, and those other addons share
-U.TEXTURES = { { "flat", "Flat" }, { "smooth", "Smooth" }, { "glass", "Glass" }, { "shine", "Shine" }, { "lit", "Edge light" }, { "brushed", "Brushed" }, { "grain", "Grain" }, { "stripes", "Stripes" }, { "blocks", "Blocks" } }
+U.TEXTURES = { { "flat", "Flat" }, { "smooth", "Smooth" }, { "matte", "Matte" }, { "glass", "Glass" }, { "shine", "Shine" }, { "lit", "Edge light" }, { "brushed", "Brushed" }, { "grain", "Grain" }, { "stripes", "Stripes" }, { "blocks", "Blocks" } }
 U.FONTS = { { "plain", "Overpass", U.FONT }, { "bold", "Overpass bold", U.BOLD }, { "game", "The game's", STANDARD_TEXT_FONT }, { "narrow", "Narrow", "Fonts\\ARIALN.TTF" } }
 local function shared() local L = rawget(_G, "LibStub"); if not L then return end local ok, m = pcall(L, "LibSharedMedia-3.0", true); return ok and m or nil end
 -- kind: "statusbar" or "font". The names other addons brought, as lines for a menu
@@ -443,6 +446,12 @@ function U.BarFile(v)
 end
 function U.FontFile(v) for _, x in ipairs(U.FONTS) do if x[1] == v then return x[3] end end return find("font", v) end
 U.WAYS = { right = { "HORIZONTAL", false }, left = { "HORIZONTAL", true }, up = { "VERTICAL", false }, down = { "VERTICAL", true } }
+-- the texture a look gives a bar; what somebody chose for it goes over that. nil: the plain one again
+function U.OwnTex(b, tex) if b.texOwn == tex or b.curve then return end b.texOwn = tex; b.texIs = U.BarFile(tex); b:GetStatusBarTexture():SetTexture(b.texIs) end
+-- the letters of a look with a drop shadow. Names: Overpass where people write with Latin letters, else the game's own font (never by the name itself: that can be hidden)
+function U.Drop(t, on) if on then t:SetShadowColor(0, 0, 0, 0.9); t:SetShadowOffset(1, -1); t.dropped = true elseif t.dropped then t.dropped = nil; t:SetShadowOffset(0, 0) end end
+local LATIN = { enUS = 1, enGB = 1, deDE = 1, frFR = 1, esES = 1, esMX = 1, ptBR = 1, itIT = 1 }
+function U.NameFont() return LATIN[GetLocale()] and U.BOLD or STANDARD_TEXT_FONT end
 -- v: tex, rnd (0 to 8), edge (0 to 3), ec, glow, back, bc, col, to. nil: as it came. line: the U.Edge round it; hue: a class colour for "class"; steer: the addon turns the bar itself
 function U.Skin(b, v, line, hue, steer)
   local t = b:GetStatusBarTexture()
@@ -454,7 +463,7 @@ function U.Skin(b, v, line, hue, steer)
     if b.shade then local r, g, bl = hex(ink(v.bc) or "080808"); b.shade:SetVertexColor(r, g, bl, v.back or 0.75) end
     return
   end
-  local file = U.BarFile(v.tex); if b.texIs ~= file then b.texIs = file; t:SetTexture(file) end
+  local file = U.BarFile(v.tex or b.texOwn); if b.texIs ~= file then b.texIs = file; t:SetTexture(file) end
   if v.rnd then U.Clip(b.back, b); U.Clip(t, b); U.OwnRound(b, v.rnd); b.mineRound = true elseif b.mineRound then b.mineRound = nil; U.OwnRound(b, nil); local h = b.inside; b:Within(h) end
   line = line or b.edge
   if not line and (v.edge or v.ec) then line = U.Edge(b, "foot", 1); line.made = true; b.edge = line end

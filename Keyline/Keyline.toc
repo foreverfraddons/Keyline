@@ -1,8 +1,8 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: |cffe0a87fKeyline|r
 ## Notes: Action bars with the key on a line of its own under each button. The line tells you: too far, no mana, lit up, switched on.
 ## Author: Fatedfr
-## Version: 0.4.5
+## Version: 0.4.6
 ## SavedVariables: KeylineDB
 ## IconTexture: Interface\AddOns\Keyline\Media\icon
 ## OptionalDeps: CommandCenter
